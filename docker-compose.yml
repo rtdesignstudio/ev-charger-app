@@ -1,0 +1,13 @@
+# docker compose up -d   →   http://<this-machine>:8380
+services:
+  ev-charger:
+    build: .
+    container_name: ev-charger
+    restart: unless-stopped
+    environment:
+      EVCS_HOST: 192.168.1.50   # ← the IP address of your Victron EV Charging Station
+      TZ: Europe/Bucharest      # ← your time zone (session times, daily backups)
+    ports:
+      - "8380:8380"
+    volumes:
+      - ./data:/data

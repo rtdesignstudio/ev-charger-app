@@ -1,0 +1,21 @@
+{
+  "name": "Stația EV",
+  "short_name": "Stația EV",
+  "description": "Încărcarea mașinilor la stația Victron: live, sesiuni, costuri și control.",
+  "lang": "ro",
+  "start_url": "/#/acum",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "/img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Acum", "url": "/#/acum" },
+    { "name": "Sesiuni", "url": "/#/sesiuni" },
+    { "name": "Statistici", "url": "/#/statistici" }
+  ]
+}
