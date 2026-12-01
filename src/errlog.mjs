@@ -9,9 +9,10 @@ import util from 'node:util';
 const MAX_FILE = 1_000_000, KEEP = 200;
 
 export class ErrorLog {
+  // dir gol (LOG_DIR=) = fără fișier: erorile stau doar în memorie
   constructor(dir) {
-    fs.mkdirSync(dir, { recursive: true });
-    this.file = path.join(dir, 'errors.log');
+    if (dir) fs.mkdirSync(dir, { recursive: true });
+    this.file = dir ? path.join(dir, 'errors.log') : null;
     this.recent = [];
   }
 
@@ -19,7 +20,7 @@ export class ErrorLog {
     const e = { ts: Date.now(), source, msg: String(msg).slice(0, 500) };
     this.recent.unshift(e);
     if (this.recent.length > KEEP) this.recent.length = KEEP;
-    try {
+    if (this.file) try {
       if (fs.existsSync(this.file) && fs.statSync(this.file).size > MAX_FILE) fs.renameSync(this.file, `${this.file}.1`);
       fs.appendFileSync(this.file, `${new Date(e.ts).toISOString()}  [${source}]  ${e.msg}\n`);
     } catch {}

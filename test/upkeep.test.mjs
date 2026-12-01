@@ -99,3 +99,11 @@ test('decontul lunar: pe 1 ale lunii, de la 9, o singură dată, pe fiecare maș
   up.report();                                 // a doua oară: nimic
   assert.equal(sent.length, 1);
 });
+
+test('LOG_DIR gol: jurnalul de erori merge doar în memorie, fără fișier', async () => {
+  const { ErrorLog } = await import('../src/errlog.mjs');
+  const log = new ErrorLog('');
+  log.add('server', 'ceva');
+  assert.equal(log.file, null);
+  assert.equal(log.recent[0].msg, 'ceva');
+});

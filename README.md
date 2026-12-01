@@ -11,6 +11,8 @@ A small self-hosted web app for your **Victron EV Charging Station**. It talks t
 
 Everything stays on your network: no cloud, no account, no tracking. One Node.js process, **no npm dependencies**, a SQLite file for data.
 
+Made by [RT Design Studio](https://rt.md/en/ev-charger/) for the station at our office. The story behind it: [case study](https://rt.md/academia/statia-ev/) (Romanian).
+
 ![The Now screen after a charge: energy, distance, cost, charging time and the power chart](docs/img/now-desktop.png)
 
 <p>
@@ -40,6 +42,7 @@ Everything stays on your network: no cloud, no account, no tracking. One Node.js
 
 ```bash
 git clone https://github.com/rtdesignstudio/ev-charger-app.git ev-charger && cd ev-charger
+mkdir -p data                                           # create it yourself, so the app can write to it
 # edit docker-compose.yml: EVCS_HOST = your station's IP, TZ = your time zone
 docker compose up -d
 docker compose exec ev-charger node set-password.mjs   # password for changes

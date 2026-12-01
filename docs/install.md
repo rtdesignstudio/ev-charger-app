@@ -40,6 +40,7 @@ Edit `docker-compose.yml`:
 Then:
 
 ```bash
+mkdir -p data      # create it yourself: a folder Docker creates belongs to root and the app can't write to it
 docker compose up -d
 docker compose exec ev-charger node set-password.mjs
 ```

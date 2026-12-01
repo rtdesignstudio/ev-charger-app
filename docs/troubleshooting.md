@@ -7,6 +7,10 @@
 - The station may have a new IP address after a power cut. Give it a fixed one (a DHCP reservation in your router) and update `EVCS_HOST`.
 - The station's Wi-Fi link is often weak. The app tolerates a few failed readings before saying "not responding"; if it happens often, improve the Wi-Fi coverage where the station is.
 
+## Docker: the container stops with `EACCES` or `permission denied` on `/data`
+
+The app runs as user 1000 inside the container and can't write to `./data`, usually because Docker created that folder as root. Fix it with `sudo chown -R 1000:1000 data`, then `docker compose up -d`.
+
 ## Start, stop or the power limit do nothing
 
 The station only takes commands in **manual mode**. In auto or scheduled mode it decides by itself, and the app shows the mode and only reads. Switch the station to manual in VictronConnect or in its own interface.
