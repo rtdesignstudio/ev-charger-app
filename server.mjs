@@ -53,6 +53,8 @@ function livePayload() {
     link: collector.link(),
     session, price: q.currentPrice.get('el', Date.now())?.price ?? null,
     fuelPrice: q.currentPrice.get('fuel', Date.now())?.price ?? null,
+    // puterea maximă merge cu fiecare actualizare: toate ecranele deschise văd valoarea nouă, nu una veche
+    max_kw: auto.maxKw(),
   };
 }
 

@@ -1020,6 +1020,7 @@ async function sendControl(body, msgOk) {
   if (msg) { msg.textContent = t('se trimite la stație…', 'sending to the station…'); msg.className = 'ctlmsg'; }
   try {
     st.live = await api('/api/control', { method: 'POST', body });
+    syncKw(st.live);
     if (msg) { msg.textContent = msgOk; msg.className = 'ctlmsg ok'; setTimeout(() => { if (msg.textContent === msgOk) msg.textContent = ''; }, 5000); }
     updateNav();
     renderNow();
@@ -1067,7 +1068,19 @@ function buildAmp(field) {
     ctl.pending = v; ctl.dragging = true;
     paintAmp(st.live.reading);
   });
-  rg.addEventListener('change', () => { ctl.dragging = false; sendKw(Number(rg.value), 250); });
+  rg.addEventListener('change', () => {
+    ctl.dragging = false;
+    const v = Number(rg.value);
+    // o atingere fără mișcare (sau înapoi la aceeași valoare) nu trimite nimic
+    if (v === st.settings.max_kw) { ctl.pending = null; paintAmp(st.live.reading); return; }
+    sendKw(v, 250);
+  });
+}
+// Puterea maximă vine de la server cu fiecare actualizare; o luăm, afară de cât tragi sau se trimite o valoare nouă.
+// Fără asta, un ecran deschis mai demult ținea valoarea veche și o putea trimite înapoi.
+function syncKw(p) {
+  if (!p || !('max_kw' in p) || ctl.dragging || ctl.pending != null) return;
+  if (st.settings.max_kw !== p.max_kw) { st.settings.max_kw = p.max_kw; if (p.reading) paintAmp(p.reading); }
 }
 function sendKw(v, delay) {
   ctl.pending = v;
@@ -1939,7 +1952,7 @@ async function drawNotif() {
 }
 
 // ——— live ———
-async function refreshLive() { st.live = await api('/api/live'); updateNav(); }
+async function refreshLive() { st.live = await api('/api/live'); syncKw(st.live); updateNav(); }
 
 function addLivePoint() {
   const l = st.live, r = l?.reading;
@@ -2018,6 +2031,7 @@ function connectStream() {
   es.onmessage = async e => {
     const prev = st.live;
     st.live = JSON.parse(e.data);
+    syncKw(st.live);
     const was = prev?.online ? prev.reading : null, now = st.live.online ? st.live.reading : null;
     if (was && now) {
       if (was.status === 0 && now.status !== 0) plugFx(t('Mașină conectată', 'Car plugged in'));
