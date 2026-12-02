@@ -1,6 +1,6 @@
 // Service worker: aplicația se deschide instant din cache și se actualizează în fundal.
 // Datele (/api) vin mereu din rețea, nu din cache: o stare veche a stației ar înșela.
-const CACHE = 'ev-charger-v2';
+const CACHE = 'ev-charger-v3';
 const SHELL = ['/', '/index.html', '/app.css', '/app.js', '/chart.js', '/i18n.js', '/manifest.webmanifest',
   '/img/icon-192.png', '/img/icon-512.png', '/img/icon-maskable-512.png', '/img/icon.svg', '/img/logo.svg', '/img/car-toy-side.png',
   '/fonts/inter-tight-normal-latin.woff2', '/fonts/inter-tight-normal-latin-ext.woff2'];

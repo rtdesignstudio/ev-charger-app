@@ -1975,9 +1975,17 @@ function spark(samples) {
   }
   const W = 200, H = 34, t0 = pts[0].ts, t1 = pts.at(-1).ts;
   const top = Math.max(1000, ...pts.map(p => p.power)) * 1.1;
-  const step = Math.max(1, Math.floor(pts.length / 120));
-  const P = pts.filter((_, i) => i % step === 0 || i === pts.length - 1)
-    .map(p => [((p.ts - t0) / Math.max(1, t1 - t0)) * W, H - (p.power / top) * H]);
+  // puține puncte, dar fără să pierdem căderile (o pauză are doar câteva puncte la zero):
+  // pe fiecare coloană de 1 px ținem cel mai jos și cel mai sus punct, în ordinea timpului
+  const X = p => ((p.ts - t0) / Math.max(1, t1 - t0)) * W;
+  const cols = new Map();
+  for (const p of pts) {
+    const c = Math.round(X(p)), m = cols.get(c);
+    if (!m) cols.set(c, { lo: p, hi: p });
+    else { if (p.power < m.lo.power) m.lo = p; if (p.power > m.hi.power) m.hi = p; }
+  }
+  const keep = [...cols.values()].flatMap(m => m.lo === m.hi ? [m.lo] : [m.lo, m.hi].sort((a, b) => a.ts - b.ts));
+  const P = keep.map(p => [X(p), H - (p.power / top) * H]);
   const d = P.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('');
   return `<svg class="spk" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
     <defs><linearGradient id="spkg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1fa463" stop-opacity=".25"/><stop offset="1" stop-color="#1fa463" stop-opacity="0"/></linearGradient></defs>
