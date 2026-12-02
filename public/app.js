@@ -263,7 +263,7 @@ function paintEbar(stage, { total, before = 0, beforeAt = null, hover = null, ex
   el.dataset.drawn = '1';
   el.innerHTML = `
     <div class="eh">
-      <div><small>${t('Energie în sesiune', 'Session energy')}</small><b>${kwh(total)}<em>kWh</em></b></div>
+      <div><small>${t('Energie în sesiune', 'Session energy')}</small><b>${hover ? `<span class="prog" style="--p:${(Math.max(0, Math.min(1, hover.kwh / total)) * 100).toFixed(2)}%">${kwh(total)}</span>` : kwh(total)}<em>kWh</em></b></div>
       <div class="ex">${extra}</div>
     </div>
     ${hasT ? `<div class="track${total >= target ? ' done' : ''}">
@@ -276,17 +276,26 @@ function paintEbar(stage, { total, before = 0, beforeAt = null, hover = null, ex
 }
 // consumul propriu al mașinii (W, din profilul ei) × timpul de încărcare: plătit, dar nu ajunge în baterie
 const selfW = s => s?.car_self_w ?? st.cars.find(c => c.id === s?.car_id)?.self_w ?? 0;
-const selfKwh = (s, kwhVal) => Math.min(kwhVal, selfW(s) / 1000 * (s?.charge_seconds ?? 0) / 3600);
-const battKwh = (s, kwhVal) => kwhVal - selfKwh(s, kwhVal);
+// secs: timpul de încărcare până la momentul arătat (la atingerea graficului); implicit, al sesiunii întregi
+const selfKwh = (s, kwhVal, secs = s?.charge_seconds ?? 0) => Math.min(kwhVal, selfW(s) / 1000 * secs / 3600);
+const battKwh = (s, kwhVal, secs) => kwhVal - selfKwh(s, kwhVal, secs);
 // „≈ 3,1 kWh pierderi (8%)”: mărunt, sub energie
-const selfNote = (s, kwhVal) => {
-  const k = selfKwh(s, kwhVal);
+const selfNote = (s, kwhVal, secs) => {
+  const k = selfKwh(s, kwhVal, secs);
   return k >= 0.05 && kwhVal > 0 ? `≈ ${N1.format(k)} kWh ${t('pierderi', 'losses')} (${N0.format(k / kwhVal * 100)}%)` : '';
 };
 // în dreapta barei: km estimați (costul e deja sus, lângă putere)
-const ebarExtra = (s, kwhVal) => s?.car_consumption
-  ? `<small>${t('Distanță estimată', 'Estimated distance')}</small><b>≈ ${N0.format(battKwh(s, kwhVal) * 100 / s.car_consumption)}<em>km</em></b>${selfNote(s, kwhVal) ? `<span class="eself">${selfNote(s, kwhVal)}</span>` : ''}`
-  : selfNote(s, kwhVal) ? `<span class="eself">${selfNote(s, kwhVal)}</span>` : '';
+// (la atingerea graficului: kWh și timpul de până atunci, deci km de până atunci)
+const ebarExtra = (s, kwhVal, secs) => {
+  const sn = selfNote(s, kwhVal, secs);
+  return s?.car_consumption
+    // rândul pierderilor stă mereu acolo (gol la început): altfel, la atingerea graficului, apare și dispare și mută graficul
+    ? `<small>${t('Distanță estimată', 'Estimated distance')}</small><b>≈ ${N0.format(battKwh(s, kwhVal, secs) * 100 / s.car_consumption)}<em>km</em></b><span class="eself">${sn || '&nbsp;'}</span>`
+    : sn ? `<span class="eself">${sn}</span>` : '';
+};
+// timpul de încărcare până la punctul atins pe grafic, ancorat la timpul sesiunii (ca energia)
+const chgAt = (pts, p, totalSec) => pts?.length && p?.chg != null && totalSec != null
+  ? Math.max(0, Math.round(totalSec - (pts.at(-1).chg - p.chg))) : null;
 // vals: {k: html}; subs: {k: textul mic de sub cifră}
 // Cifra mare pe telefon: cât mai lată, după ecran. Se recalculează doar când se schimbă
 // numărul de caractere sau lățimea, ca să nu pulseze la fiecare citire.
@@ -495,9 +504,9 @@ function bindPicker(root, sessionId, after) {
 }
 
 // ——— Acum ———
-let lastNowStatus = null, nowChart = null, nowHover = null;
+let lastNowStatus = null, nowChart = null, nowHover = null, nowHoverSec = null;
 async function viewNow() {
-  lastNowStatus = null; nowChart = null; nowHover = null;
+  lastNowStatus = null; nowChart = null; nowHover = null; nowHoverSec = null;
   if (simpleOn()) return viewNowSimple();
   main.innerHTML = `<div class="view">
     ${localStorage.getItem('simple') === '1' ? `<button class="lnk backsimple" id="backSimple">← ${t('ecranul simplu', 'simple screen')}</button>` : ''}
@@ -550,7 +559,11 @@ function paintClock() {
     const b = el.querySelector('b'), txt = sClockBase ? clockText(sec) : '';
     if (b.textContent !== txt) b.textContent = txt;
   }
-  for (const nd of [$('#nDur'), $('#nClock')]) if (nd) { const txt = sClockBase ? clockText(sec) : '—'; if (nd.textContent !== txt) nd.textContent = txt; }
+  for (const nd of [$('#nDur'), $('#nClock')]) if (nd) {
+    // cât e atins graficul, ceasul de lângă grafic arată timpul de încărcare de până atunci
+    const txt = nd.id === 'nClock' && nowHover && nowHoverSec != null ? clockText(nowHoverSec) : sClockBase ? clockText(sec) : '—';
+    if (nd.textContent !== txt) nd.textContent = txt;
+  }
 }
 setInterval(paintClock, 1000);
 function renderSimple() {
@@ -695,7 +708,10 @@ function renderNow(full = false) {
     const cur = st.live;
     const rr = cur.reading, ss = cur.session, pp = ss?.price ?? cur.price;
     const pts = nowChart?.pts;
-    if (ss) paintEbar(stage, { total: ss.kwh, before: pts?.[0]?.kwh ?? 0, beforeAt: pts?.[0]?.ts, hover: nowHover, extra: ebarExtra(ss, ss.kwh, pp),
+    nowHoverSec = nowHover ? chgAt(pts, nowHover, ss?.charge_seconds ?? rr.sessionSeconds) : null;
+    paintClock();
+    if (ss) paintEbar(stage, { total: ss.kwh, before: pts?.[0]?.kwh ?? 0, beforeAt: pts?.[0]?.ts, hover: nowHover,
+      extra: nowHover ? ebarExtra(ss, nowHover.kwh, nowHoverSec ?? undefined) : ebarExtra(ss, ss.kwh),
       target: ss.target_meter ?? ss.target_kwh, targetNote: ss.target_note || '', eta: ss.target_kwh && !ss.target_done && rr.power > 50 ? eta(ss, rr) : null });
     else paintEbar(stage, { total: 0 });
     stage.classList.toggle('hovering', !!nowHover);  // fazele sunt cele de acum: le ascundem cât arătăm alt moment
@@ -708,7 +724,7 @@ function renderNow(full = false) {
     stage.classList.toggle('done', !!ss && statusLabel(cur) === DONE_LABEL);
     const pl = stage.querySelector('[data-k="p"] small'), plTxt = nop ? t('Încărcat în sesiune', 'Charged this session') : t('Putere', 'Power');
     if (pl.textContent !== plTxt) pl.textContent = plTxt;
-    if (nowHover) { const v = hoverVals(nowHover); delete v.a; return setStage(stage, v, `${t('la', 'at')} ${hm(nowHover.ts)} · ${kw(nowHover.power)} kW · ${kwh(nowHover.kwh)} kWh ${t('până atunci', 'by then')}`); }
+    if (nowHover) { const v = hoverVals(nowHover); delete v.a; return setStage(stage, v, `${t('la', 'at')} ${hm(nowHover.ts)} · ${kw(nowHover.power)} kW · ${kwh(nowHover.kwh)} kWh ${t('până atunci', 'by then')}`, { t: t('până atunci', 'up to then') }); }
     setStage(stage, {
       p: nop ? unit(kwh(ss.kwh), 'kWh') : unit(kw(rr.power), 'kW'),
       c: ss && pp != null ? unit(lei(ss.kwh * pp), CUR()) : '—',
@@ -838,7 +854,7 @@ function renderIdle(l, r, modes) {
         a: last.charge_seconds ? dur(last.charge_seconds * 1000) : '—',
       }, '', { p: [last.km ? `≈ ${N0.format(last.km)} km` : '', selfNote(last, last.kwh)].filter(Boolean).join(' · '), c: last.price != null ? `${N2.format(last.price)} ${CUR()}/kWh` : '', a: kmPerHour(last) });
       // energia și distanța, ca la „Gata”: în capul cărții de vizită, în locul cifrei de energie singure
-      paintEbar(stage, { total: last.kwh, extra: ebarExtra(last, last.kwh, last.price) });
+      paintEbar(stage, { total: last.kwh, extra: ebarExtra(last, last.kwh) });
       stage.classList.add('pe');
       $('#idleSave').innerHTML = savings(last, last.kwh, last.price, last.fuel_price);
       idleChart = new PowerChart(stage.querySelector('.stage-chart'), { fmt: FMT });
@@ -1307,14 +1323,17 @@ async function viewSession(id) {
   summary();
   const ebar = hover => {
     const cur = st.sessions.find(x => x.id === s.id) ?? s;
-    paintEbar(stage, { total: s.kwh, before: ch.pts?.[0]?.kwh ?? 0, beforeAt: ch.pts?.[0]?.ts, hover, extra: ebarExtra(cur, s.kwh, s.price) });
+    paintEbar(stage, { total: s.kwh, before: ch.pts?.[0]?.kwh ?? 0, beforeAt: ch.pts?.[0]?.ts, hover,
+      extra: hover ? ebarExtra(cur, hover.kwh, chgAt(ch.pts, hover, cur.charge_seconds) ?? undefined) : ebarExtra(cur, s.kwh) });
   };
   ebar(null);
   ch.o.onHover = p => {
     ebar(p);
     if (!p) return summary();
-    label('a', t('Putere', 'Power'));
-    setStage(stage, sessHover(p), '', { c: t('până atunci', 'up to then'), a: `${N1.format(p.current)} A` }, `${t('la', 'at')} ${hm(p.ts)}`);
+    const sec = chgAt(ch.pts, p, s.charge_seconds);
+    setStage(stage, { c: p.cost != null ? unit(lei(p.cost), CUR()) : '—', a: sec != null ? dur(sec * 1000) : '—' }, '',
+      { c: t('până atunci', 'up to then'), a: t('până atunci', 'up to then') },
+      `${t('la', 'at')} ${hm(p.ts)} · ${kw(p.power)} kW · ${N1.format(p.current)} A`);
   };
 
   const who = $('#sWho');

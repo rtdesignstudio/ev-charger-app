@@ -115,7 +115,10 @@ export class PowerChart {
       cum.push(acc);
     }
     const offset = totalKwh != null ? Math.max(0, totalKwh - acc) : 0;
-    this.pts = pts.map((p, i) => ({ ...p, kwh: offset + cum[i] }));
+    // timpul de încărcare acumulat (s): doar intervalele în care mașina trage peste 300 W, ca pe server
+    const chg = [0];
+    for (let i = 1; i < pts.length; i++) chg.push(chg[i - 1] + (pts[i - 1].power > 300 ? (pts[i].ts - pts[i - 1].ts) / 1000 : 0));
+    this.pts = pts.map((p, i) => ({ ...p, kwh: offset + cum[i], chg: chg[i] }));
     // s-a terminat: graficul se oprește puțin după cădere, nu se întinde până acum
     // „gata” = ultimul eșantion cu încărcare adevărată (> 300 W): trezirile scurte ale mașinii pline (9 W, 95 W) nu contează
     const k = this.pts.findLastIndex(p => p.power > 300);
